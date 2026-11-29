@@ -62,10 +62,15 @@ footer{margin-top:26px}
 .score{position:fixed;top:10px;left:10px;z-index:6;background:#000b;border:1px solid var(--gold);border-radius:20px;padding:5px 12px;font-size:.95rem;display:none}
 .toast{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(0);z-index:30;font-family:'Secular One';font-size:2.4rem;color:#fff;text-shadow:0 0 20px var(--gold);transition:transform .4s cubic-bezier(.3,1.6,.5,1);pointer-events:none;white-space:nowrap}
 .toast.on{transform:translate(-50%,-50%) scale(1)}
-.mute{position:fixed;top:10px;right:10px;z-index:6;background:#000b;border:1px solid var(--gold);color:var(--gold);border-radius:50%;width:40px;height:40px;font-size:20px;cursor:pointer;display:none}
+.mute{position:fixed;top:10px;right:10px;z-index:21;background:#000b;border:1px solid var(--gold);color:var(--gold);border-radius:50%;width:44px;height:44px;font-size:22px;cursor:pointer}
+.mute.playing{animation:pulse 1s ease-in-out infinite}
 </style>
 </head>
 <body>
+<audio id="song" loop preload="auto">
+  <source src="hb.mp3" type="audio/mpeg">
+  <source src="https://yakoviz83-blip.github.io/HB/hb.mp3" type="audio/mpeg">
+</audio>
 <div class="bg"></div><div class="rays"></div>
 <canvas id="fx"></canvas>
 <div id="intro">
@@ -116,13 +121,25 @@ const LINKS={
  wa:"https://wa.me/"+PHONE
 };
 const POEM=["משפחה, חברים, וכל האנשים היקרים ללב,","כי הרגעים היפים ביותר בחיים","הם אלה שאנחנו חולקים","עם האנשים שאנחנו אוהבים."];
-let AC=null,muted=false;
+
+/* ---------- SONG ---------- */
+const song=document.getElementById('song'),muteBtn=document.getElementById('mute');
+let muted=false;song.volume=.8;
+function playSong(){if(muted||!song.paused)return;song.play().then(()=>muteBtn.classList.add('playing')).catch(()=>{})}
+// try to start immediately; if the browser blocks it, start on the first touch anywhere
+playSong();
+['pointerdown','touchstart','keydown','click'].forEach(ev=>document.addEventListener(ev,playSong,{once:false,passive:true}));
+muteBtn.onclick=e=>{e.stopPropagation();muted=!muted;muteBtn.textContent=muted?'🔇':'🔊';
+ if(muted){song.pause();muteBtn.classList.remove('playing')}else{song.play().then(()=>muteBtn.classList.add('playing')).catch(()=>{})}};
+
+/* ---------- SOUND FX ---------- */
+let AC=null;
 function ac(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();return AC}
 function tone(f,t=0,d=.25,type="sine",v=.15){if(muted)return;const c=ac(),o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,c.currentTime+t);g.gain.linearRampToValueAtTime(v,c.currentTime+t+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+t+d);o.connect(g).connect(c.destination);o.start(c.currentTime+t);o.stop(c.currentTime+t+d+.05)}
-function boom(){if(muted)return;const c=ac(),b=c.createBuffer(1,c.sampleRate*.5,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);const s=c.createBufferSource(),g=c.createGain();g.gain.value=.25;s.buffer=b;s.connect(g).connect(c.destination);s.start()}
-function fanfare(){[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,i*.13,.35,"triangle",.18))}
-function hbd(){const n=[[392,.3],[392,.15],[440,.45],[392,.45],[523,.45],[494,.9],[392,.3],[392,.15],[440,.45],[392,.45],[587,.45],[523,.9],[392,.3],[392,.15],[784,.45],[659,.45],[523,.45],[494,.45],[440,.9],[698,.3],[698,.15],[659,.45],[523,.45],[587,.45],[523,1.2]];let t=0;n.forEach(([f,d])=>{tone(f,t,d*.95,"triangle",.12);t+=d})}
-document.getElementById('mute').onclick=e=>{e.stopPropagation();muted=!muted;e.target.textContent=muted?'🔇':'🔊'};
+function boom(){if(muted)return;const c=ac(),b=c.createBuffer(1,c.sampleRate*.5,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);const s=c.createBufferSource(),g=c.createGain();g.gain.value=.15;s.buffer=b;s.connect(g).connect(c.destination);s.start()}
+function fanfare(){[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,i*.13,.35,"triangle",.12))}
+
+/* ---------- FIREWORKS + CONFETTI ---------- */
 const cv=document.getElementById('fx'),cx=cv.getContext('2d');let W,H,parts=[],rockets=[];
 function rs(){W=cv.width=innerWidth*devicePixelRatio;H=cv.height=innerHeight*devicePixelRatio;cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px'}
 addEventListener('resize',rs);rs();
@@ -138,28 +155,37 @@ function loop(){cx.globalCompositeOperation="destination-out";cx.fillStyle="rgba
   cx.globalAlpha=1;return p.life>0&&p.y<H+50});
  requestAnimationFrame(loop)}
 loop();
+
+/* ---------- BALLOONS GAME ---------- */
 let score=0;const BAL=["🎈","🎈","🎈","🎉","🎁","⭐","💛"];
 function balloon(){const b=document.createElement('div');b.className='balloon';b.textContent=BAL[Math.random()*BAL.length|0];b.style.left=Math.random()*88+'vw';b.style.setProperty('--dx',(Math.random()*120-60)+'px');const dur=Math.random()*6+8;b.style.animationDuration=dur+'s';b.style.fontSize=(Math.random()*30+45)+'px';
- b.addEventListener('pointerdown',e=>{e.stopPropagation();const r=b.getBoundingClientRect();confetti((r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio,60);tone(900,0,.08,"square",.1);tone(1400,.05,.1,"sine",.1);b.remove();score++;sc.textContent=score;
+ b.addEventListener('pointerdown',e=>{e.stopPropagation();playSong();const r=b.getBoundingClientRect();confetti((r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio,60);tone(900,0,.08,"square",.08);tone(1400,.05,.1,"sine",.08);b.remove();score++;sc.textContent=score;
   if(score===6)toast("🎉 66 שנים של אושר!");if(score===66){toast("👑 אלופים! 66 בלונים!");finale()}});
  document.body.appendChild(b);setTimeout(()=>b.remove(),dur*1000)}
+
+/* ---------- HELPERS ---------- */
 const toastEl=document.getElementById('toast');
 function toast(t){toastEl.textContent=t;toastEl.classList.add('on');setTimeout(()=>toastEl.classList.remove('on'),1800)}
 function finale(){for(let i=0;i<10;i++)setTimeout(()=>rocket(),i*220);setTimeout(()=>confetti(W/2,H*.9,250),600)}
 function typePoem(){const el=document.getElementById('poem');let li=0,ci=0;el.innerHTML='<span class="cursor"></span>';
- (function step(){if(li>=POEM.length){el.querySelector('.cursor')?.remove();return}const done=POEM.slice(0,li).join('<br>')+(li?'<br>':'');ci++;el.innerHTML=done+POEM[li].slice(0,ci)+'<span class="cursor"></span>';if(ci%3==0)tone(1200+Math.random()*300,0,.03,"sine",.03);if(ci>=POEM[li].length){li++;ci=0;setTimeout(step,450)}else setTimeout(step,55)})()}
+ (function step(){if(li>=POEM.length){el.querySelector('.cursor')?.remove();return}const done=POEM.slice(0,li).join('<br>')+(li?'<br>':'');ci++;el.innerHTML=done+POEM[li].slice(0,ci)+'<span class="cursor"></span>';if(ci>=POEM[li].length){li++;ci=0;setTimeout(step,450)}else setTimeout(step,55)})()}
+
+/* ---------- COUNTDOWN ---------- */
 const T=new Date("2026-12-08T19:30:00+02:00").getTime();
 function tick(){let x=T-Date.now();if(x<=0){d.textContent=h.textContent=m.textContent=s.textContent=0;cdt.textContent="🎉 המסיבה התחילה! 🎉";return}
  d.textContent=Math.floor(x/864e5);h.textContent=Math.floor(x/36e5)%24;m.textContent=Math.floor(x/6e4)%60;s.textContent=Math.floor(x/1e3)%60}
 setInterval(tick,1000);tick();
+
+/* ---------- OPEN SHOW ---------- */
 let opened=false;
-document.getElementById('gift').onclick=()=>{if(opened)return;opened=true;ac();
+document.getElementById('gift').onclick=()=>{if(opened)return;opened=true;playSong();ac();
  document.getElementById('intro').classList.add('hide');document.getElementById('stage').classList.add('show');
- document.getElementById('mute').style.display=document.getElementById('score').style.display='block';
- fanfare();confetti(W/2,H*.8,220);finale();setTimeout(hbd,1200);setTimeout(typePoem,900);
+ document.getElementById('score').style.display='block';
+ fanfare();confetti(W/2,H*.8,220);finale();setTimeout(typePoem,900);
  setInterval(()=>{if(!document.hidden)rocket()},1800);setInterval(()=>{if(!document.hidden)balloon()},900);
  for(let i=0;i<6;i++)setTimeout(balloon,i*250)};
-document.addEventListener('pointerdown',e=>{if(!opened||e.target.closest('.btn,.balloon,#mute'))return;burst(e.clientX*devicePixelRatio,e.clientY*devicePixelRatio,80);tone(600+Math.random()*600,0,.15,"triangle",.08)});
+
+document.addEventListener('pointerdown',e=>{if(!opened||e.target.closest('.btn,.balloon,#mute'))return;burst(e.clientX*devicePixelRatio,e.clientY*devicePixelRatio,80);tone(600+Math.random()*600,0,.15,"triangle",.06)});
 document.getElementById('num').addEventListener('pointerdown',e=>{e.stopPropagation();finale();toast("👑 66 👑");fanfare()});
 document.getElementById('name').addEventListener('pointerdown',e=>{e.stopPropagation();confetti(e.clientX*devicePixelRatio,e.clientY*devicePixelRatio,150);toast("💛 מזל טוב ליהי! 💛")});
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();const g=b.dataset.go,r=b.getBoundingClientRect();
